@@ -105,6 +105,7 @@ FUNDS = [
 MIN_HISTORY_DAYS = 20   # a new listing is skipped until it has this many finished trading days
 MAX_EXPLAINED = 5       # on busy days only the largest moves get an AI explanation (cost guardrail)
 SIGMA_THRESHOLD = 2
+MARKET_CLOSED_AFTER = 18  # hour, exchange's local time: from then on today's close counts (all funds close by 17:30)
 
 CHART_DIR = Path(__file__).parent / "docs" /"charts"
 # C:\Users\lauva\Documents\Market_briefing\charts   
@@ -229,7 +230,8 @@ def change_since(close,offset):
 
 # === Analyze the provided FUNDS
 
-def analyze(symbol):
+def analyze(symbol, now=None):
+    """Fetch and analyse one fund. `now` (a UTC timestamp) is only passed by the tests; normally it is the real time."""
     # Ask Yahoo Finance for the index corresponding to the symbol
     ticker = yf.Ticker(symbol)
     history = ticker.history(period="2y")
@@ -255,9 +257,12 @@ def analyze(symbol):
         # Take the closing prices and remove empty values (Yahoo sometimes has gaps)
     close = history["Close"].dropna()
 
-    # Safety check: keep only the days before today, because today isn't finished yet
-    today = pd.Timestamp.now(tz=close.index.tz).normalize()
-    close = close[close.index < today]
+    # Safety check: today's row only counts once this exchange has closed (MARKET_CLOSED_AFTER, local time)
+    if now is None:
+        now = pd.Timestamp.now(tz="UTC")
+    local_now = now.tz_convert(close.index.tz)    # the exchange's own clock (Yahoo dates carry its time zone)
+    if local_now.hour < MARKET_CLOSED_AFTER:
+        close = close[close.index < local_now.normalize()]   # still trading: drop today's unfinished row
     if close.empty:
         print(f"{symbol}: no finished trading day yet. Skipped for now.")
         return None

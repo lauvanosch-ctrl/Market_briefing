@@ -215,11 +215,10 @@ def test_pe_is_passed_through(monkeypatch):
 # --- New listings: show them, but honestly -----------------------------------
 
 def test_listed_today_is_skipped(monkeypatch):
-    # T1: only today's (unfinished) row exists: after dropping it, nothing is left to show.
-    # The date is set exactly: a working-day range would move a weekend "today" back to Friday.
-    today = pd.Timestamp.now().normalize()
-    fake_yahoo(monkeypatch, [100.0], dates=pd.DatetimeIndex([today]))
-    assert briefing.analyze("NEW") is None
+    # T1: only today's row exists and the market is still open: there is no finished day to show.
+    dates = pd.DatetimeIndex(["2026-12-02"], tz="Europe/Amsterdam")
+    fake_yahoo(monkeypatch, [100.0], dates=dates)
+    assert briefing.analyze("NEW", now=pd.Timestamp("2026-12-02 10:00", tz="UTC")) is None
 
 
 def test_one_day_old_is_shown_without_daily_change(monkeypatch):
@@ -382,3 +381,20 @@ def test_json_is_found_between_other_text(monkeypatch):
     fake_anthropic(monkeypatch, 'Here is the briefing:\n{"market_summary": "Stocks fell.", "explanations": {}}\nDone.')
     answer = briefing.ask_agent("numbers", max_searches=3)
     assert answer["market_summary"] == "Stocks fell."
+
+
+# --- H: which trading days count as finished ---------------------------------
+
+@pytest.mark.parametrize("tz, now_utc, last_day", [
+    ("Europe/Amsterdam", "2026-12-02 16:00", "2026-12-01"),  # H1: 17:00 local, still open
+    ("Europe/Amsterdam", "2026-12-02 17:30", "2026-12-02"),  # H2: 18:30 local, closed
+    ("Europe/Amsterdam", "2026-12-02 17:00", "2026-12-02"),  # H3: exactly 18:00 counts as closed
+    ("America/New_York", "2026-12-02 20:00", "2026-12-01"),  # H4: 15:00 local, still open
+    ("America/New_York", "2026-12-02 23:30", "2026-12-02"),  # H5: 18:30 local, closed
+    ("America/New_York", "2026-12-03 06:00", "2026-12-02"),  # H6: next morning, Wednesday is done
+])
+def test_today_counts_only_after_the_exchange_closes(monkeypatch, tz, now_utc, last_day):
+    dates = pd.DatetimeIndex(["2026-12-01", "2026-12-02"], tz=tz)   # midnight local, like Yahoo
+    fake_yahoo(monkeypatch, [100.0, 110.0], dates=dates)
+    result = briefing.analyze("TEST", now=pd.Timestamp(now_utc, tz="UTC"))
+    assert result["date"] == pd.Timestamp(last_day, tz=tz)

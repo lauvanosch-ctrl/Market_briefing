@@ -45,3 +45,21 @@ made-up prices (pytest's `monkeypatch`). Values below were checked against the c
 |---|---|---|
 | D1 | `build_page` with fake results and `agent_answer=None`, `PAGE_FILE` pointed at a temporary folder | file written, contains every fund name and "not investment advice" |
 | D2 | fake Yahoo -> `analyze` -> `build_page` | the whole chain runs without internet |
+
+## Group H: which trading days count as finished (added 2026-12-02)
+
+A day's close only counts once that exchange has closed: from 18:00 in the exchange's own time zone
+(`MARKET_CLOSED_AFTER = 18`). Every fund on the watchlist closes by 17:30 local time.
+`now` is given in UTC, like the clock on GitHub's servers. Winter time: Amsterdam = UTC+1, New York = UTC-5.
+Made-up rows: Tue 1 Dec (100) and Wed 2 Dec (110), dated at midnight in the exchange's time zone, like Yahoo.
+
+| # | Exchange | now (UTC) | Local time | Expected last day |
+|---|---|---|---|---|
+| H1 | Amsterdam | Wed 16:00 | Wed 17:00 | 1 Dec |
+| H2 | Amsterdam | Wed 17:30 | Wed 18:30 | 2 Dec |
+| H3 | Amsterdam | Wed 17:00 | Wed 18:00 | 2 Dec (the boundary counts as closed) |
+| H4 | New York | Wed 20:00 | Wed 15:00 | 1 Dec |
+| H5 | New York | Wed 23:30 | Wed 18:30 | 2 Dec |
+| H6 | New York | Thu 06:00 | Thu 01:00 | 2 Dec (a run GitHub starts the next morning) |
+
+T1 now uses a fixed `now` (Wed 10:00 UTC) instead of the real clock, so it gives the same answer at any hour.
