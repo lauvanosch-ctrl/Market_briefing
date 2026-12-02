@@ -14,22 +14,26 @@ as the live demo at https://lauvanosch-ctrl.github.io/Market_briefing/briefing.h
 
 ## Automation (GitHub Actions)
 - `.github/workflows/tests.yml`: `pytest` on every push and pull request (green or red check on GitHub).
-- `.github/workflows/briefing.yml`: runs `briefing.py` Tue-Sat at 11:05 UTC (12:05 NL in winter, 13:05 in summer),
-  then commits `docs/` as github-actions[bot], which refreshes the live demo. Manual start: Actions tab ->
-  Daily briefing -> Run workflow.
-- Why Tue-Sat and late morning: `analyze()` drops today's unfinished row, so each run covers the previous
-  trading day (Saturday covers Friday), and by then Yahoo has the closes of the slower indices too.
+- `.github/workflows/briefing.yml`: scheduled Mon-Fri at 15:05 UTC, then commits `docs/` as
+  github-actions[bot], which refreshes the live demo. Manual start: Actions tab -> Daily briefing -> Run workflow.
+- GitHub starts this repo's scheduled runs hours late: 11:05 UTC runs started at 18:50-20:26 UTC, once 21.7 hours
+  late (25 Nov - 2 Dec 2026). 15:05 UTC is chosen so the run usually lands after the US close (~23:00-00:30 UTC).
+- Which day a run shows: `analyze()` counts today's row only from `MARKET_CLOSED_AFTER` (18:00) in the exchange's
+  own time zone (all funds close by 17:30 local). So any run time gives correct numbers; only freshness varies.
+  In an evening run European ETFs may still show the previous day (Yahoo fills their close in late);
+  the page shows such a fund's own date.
 - The API key is the repository secret `ANTHROPIC_API_KEY` (Settings -> Secrets and variables -> Actions).
   An empty secret is passed as an empty string and gives `401 Invalid bearer token`.
 - If a run fails, nothing is committed: yesterday's page stays online and GitHub emails you.
 - The bot commits every run: always `git pull` before starting work, or your push is rejected.
-- GitHub can start scheduled runs 5-30 minutes late. Cron is in UTC and ignores daylight saving.
+- Cron is in UTC and ignores daylight saving. Avoid manual runs on days the schedule also runs (pays the agent twice).
 The venv uses python.org Python 3.13; `jiter==0.17.0` is pinned because newer builds are blocked by Smart App Control.
 
 ## How briefing.py is organised
 1. Settings: `SYSTEM_PROMPT`, `AGENT_MODEL = "claude-haiku-5-5"`, `AGENT_EFFORT = "high"`, `MAX_FETCHES = 5`,
    `PRICES`, `FUNDS` (name, symbol, about), `SIGMA_THRESHOLD = 2`.
-2. `analyze(symbol)`: 2 years of closes, drop NaN and today's unfinished row; changes 1d to YTD;
+2. `analyze(symbol, now=None)`: 2 years of closes, drop NaN and today's row if that exchange is still before
+   `MARKET_CLOSED_AFTER` local time (`now` is only passed by tests); changes 1d to YTD;
    z-score of the last daily return vs the previous 60 trading days; MA50/MA200 trend; P/E; distance from 52w high.
 3. `make_charts`: SVG of the last year.
 4. `build_agent_input`: today's date + the significant funds (full stats) + the other funds (1-day move, as context).
@@ -54,7 +58,7 @@ The venv uses python.org Python 3.13; `jiter==0.17.0` is pinned because newer bu
 .venv\Scripts\python -m pip install -r requirements-dev.txt   # once
 .venv\Scripts\python -m pytest -v
 ```
-- `tests/test_briefing.py`: 46 tests, offline and free, a few seconds; they also run on GitHub on every push. Plan and expected values: `tests/TEST_PLAN.md`.
+- `tests/test_briefing.py`: 52 tests, offline and free, a few seconds; they also run on GitHub on every push. Plan and expected values: `tests/TEST_PLAN.md`.
 - A: formatting, source links and escaping of AI text. C: `analyze()` with a fake `yf.Ticker` via `monkeypatch`
   (z-score, trend, 52-week high, short history, P/E).
 - Still open: D (whole chain into `tmp_path`), and testing the agent JSON parsing.

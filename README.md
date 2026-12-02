@@ -8,8 +8,8 @@ That is where part two comes in: After the briefing.py script has extracted and 
 
 ## Automation
 The briefing updates itself with GitHub Actions; no computer of mine needs to be on.
-- Every Tuesday to Saturday at 11:05 UTC a workflow runs `briefing.py`, so each run covers the previous trading day.
-  It commits the new page to `docs/`, and GitHub Pages publishes it:
+- Every weekday evening a scheduled workflow runs `briefing.py`. A day's close only counts once that exchange
+  has closed (18:00 in its own time zone), so the numbers are right whenever the run starts. It commits the new page to `docs/`, and GitHub Pages publishes it:
   https://lauvanosch-ctrl.github.io/Market_briefing/briefing.html
 - On every push, a second workflow runs the test suite (`pytest`, offline, no API calls).
 - The Claude API key is stored as a GitHub secret, never in the code. If a run fails, nothing is published
